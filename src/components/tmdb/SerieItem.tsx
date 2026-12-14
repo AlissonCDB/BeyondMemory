@@ -82,7 +82,10 @@ export function SerieItem({ serie, onPress, onDelete, onUpdateProgress }: SerieI
   };
 
   return (
-    <View className="bg-white rounded-3xl mb-5 shadow-sm border border-slate-200 flex-row overflow-hidden min-h-[160px]">
+    <Pressable
+      onPress={() => onPress && onPress(serie)}
+      className="bg-white rounded-3xl mb-5 shadow-sm border border-slate-200 flex-row overflow-hidden min-h-[160px] active:opacity-90"
+    >
       <Image source={{ uri: posterUrl }} className="w-28 h-auto bg-slate-200" resizeMode="cover" />
 
       <View className="flex-1 p-4 justify-between">
@@ -102,9 +105,7 @@ export function SerieItem({ serie, onPress, onDelete, onUpdateProgress }: SerieI
               </TouchableOpacity>
             )}
           </View>
-          <Pressable onPress={() => onPress && onPress(serie)}>
-            <Text className="text-lg font-extrabold text-slate-800 leading-tight mb-2" numberOfLines={2}>{serie.name}</Text>
-          </Pressable>
+          <Text className="text-lg font-extrabold text-slate-800 leading-tight mb-2" numberOfLines={2}>{serie.name}</Text>
         </View>
 
         <View className="mt-2">
@@ -166,6 +167,6 @@ export function SerieItem({ serie, onPress, onDelete, onUpdateProgress }: SerieI
           )}
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }

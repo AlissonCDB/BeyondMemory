@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { View, FlatList, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { MovieRepository } from '../src/database/repositories/movieRepository';
@@ -16,6 +17,7 @@ import { Movie } from '../src/types/movie';
 import { Serie, UserProgress } from '../src/types/serie'; // Importamos UserProgress aqui
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [isAddModalVisible, setAddModalVisible] = useState(false);
   const [mediaItems, setMediaItems] = useState<(Movie | Serie)[]>([]);
@@ -107,6 +109,13 @@ export default function HomeScreen() {
     }
   };
 
+  const handleOpenDetails = (item: Movie | Serie) => {
+    router.push({
+      pathname: '/details',
+      params: { item: JSON.stringify(item) },
+    });
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-color1" edges={['top']}>
       <View className="px-6 pt-4 flex-row justify-between items-center">
@@ -136,11 +145,13 @@ export default function HomeScreen() {
             item.media_type === 'movie' ? (
               <MovieItem
                 movie={item as Movie}
+                onPress={handleOpenDetails}
                 onDelete={() => handleDeleteMedia(item)}
               />
             ) : (
               <SerieItem
                 serie={item as Serie}
+                onPress={handleOpenDetails}
                 onDelete={() => handleDeleteMedia(item)}
                 onUpdateProgress={handleUpdateProgress} // Passando a prop nova
               />

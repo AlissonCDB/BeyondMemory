@@ -17,7 +17,10 @@ export function MovieItem({ movie, onPress, onDelete }: MovieItemProps) {
   const releaseYear = movie.release_date ? movie.release_date.split('-')[0] : 'N/A';
 
   return (
-    <View className="bg-white rounded-3xl mb-5 shadow-sm border border-slate-200 flex-row overflow-hidden min-h-[140px]">
+    <Pressable
+      onPress={() => onPress && onPress(movie)}
+      className="bg-white rounded-3xl mb-5 shadow-sm border border-slate-200 flex-row overflow-hidden min-h-[140px] active:opacity-90"
+    >
       
       {/* Pôster do Filme */}
       <Image 
@@ -47,18 +50,13 @@ export function MovieItem({ movie, onPress, onDelete }: MovieItemProps) {
             )}
           </View>
           
-          {/* Título Clicável */}
-          <Pressable 
-            onPress={() => onPress && onPress(movie)}
-            style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
-          >
-            <Text className="text-lg font-extrabold text-slate-800 leading-tight mb-2" numberOfLines={3}>
-              {movie.title}
-            </Text>
-          </Pressable>
+          {/* Título */}
+          <Text className="text-lg font-extrabold text-slate-800 leading-tight mb-2" numberOfLines={3}>
+            {movie.title}
+          </Text>
         </View>
 
       </View>
-    </View>
+    </Pressable>
   );
 }
