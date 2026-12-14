@@ -1,0 +1,89 @@
+# Configuração do Push-to-Ticket (MVP)
+# Alterar este arquivo não exige mudança de código.
+
+# Branches que disparam o processo
+branches:
+  - dev
+
+# Commits com esta marcação na mensagem são ignorados
+skip_marker: "[skip-doc]"
+
+# Arquivos ignorados (padrão glob). Segredos têm lista própria abaixo.
+exclude:
+  # o próprio pipeline e arquivos de controle
+  - "tools/push-to-ticket/**"
+  - ".push-to-ticket.yml"
+  - ".gitignore"
+  - ".gitattributes"
+  - "**/package-lock.json"
+  - "**/yarn.lock"
+  - "**/pnpm-lock.yaml"
+  - "**/poetry.lock"
+  - "**/dist/**"
+  - "**/build/**"
+  - "**/node_modules/**"
+  - "**/*.min.js"
+  - "**/*.map"
+  - "**/*.png"
+  - "**/*.jpg"
+  - "**/*.jpeg"
+  - "**/*.gif"
+  - "**/*.svg"
+  - "**/*.ico"
+  - "**/*.pdf"
+  - "**/*.zip"
+
+# Nunca enviados à IA nem ao Monday
+sensitive:
+  - "**/.env"
+  - "**/.env.*"
+  - "**/*.pem"
+  - "**/*.key"
+  - "**/*.p12"
+  - "**/*.pfx"
+  - "**/id_rsa*"
+  - "**/secrets.*"
+  - "**/credentials*"
+
+# Limites de tamanho do diff enviado à IA
+limits:
+  max_chars_per_file: 12000
+  max_chars_total: 120000
+
+ai:
+  # "claude-code": usa o Claude Code instalado no computador, com o login da sua assinatura (sem custo de API)
+  # "api": usa a API (chave ANTHROPIC_API_KEY, cobrada por uso), para rodar no GitHub Actions
+  provider: "claude-code"
+  claude_code_bin: "claude"     # caminho do executável, se não estiver no PATH
+  claude_code_model: ""         # vazio = modelo padrão do Claude Code; ex.: "sonnet" ou "opus"
+  timeout_s: 600
+  model: "claude-sonnet-5-5"    # usado só no modo "api"
+  max_tokens: 8000              # usado só no modo "api"
+  retries: 3
+
+# Pasta onde ficam o PDF de cada funcionalidade e o pacote para o Monday
+output_dir: "push-to-ticket-output"
+
+# Envio dos guias de QA por e-mail (SMTP da própria conta, sem ferramenta externa).
+# Servidor e senha ficam nos secrets SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD e SMTP_FROM.
+email:
+  enabled: false          # mudar para true depois de criar os secrets
+  to:
+    - "seu.email@empresa.com"
+  subject_prefix: "[Push-to-Ticket]"
+
+monday:
+  # TRAVADO: nenhum item é criado no Monday enquanto isto for false.
+  # Além disso, o workflow precisa da variável MONDAY_ENABLED=true.
+  enabled: false
+  board_id: ""        # definir quando o local de teste for escolhido
+  group_id: ""        # opcional
+  status_inicial: "Rascunho IA"
+  # IDs das colunas no board (preencher quando o board existir)
+  columns:
+    status: ""
+    commit_sha: ""
+    autor: ""
+    branch: ""
+    arquivos: ""
+    link_commit: ""

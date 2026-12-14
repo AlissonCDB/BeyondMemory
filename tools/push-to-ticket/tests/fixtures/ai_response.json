@@ -1,0 +1,50 @@
+{
+  "funcionalidades": [
+    {
+      "titulo": "Exportação de pedidos em CSV",
+      "resumo": "Adiciona o botão Exportar CSV na tela de Pedidos. O usuário aplica filtros e baixa um arquivo CSV com os pedidos exibidos, respeitando filtros e permissões.",
+      "quem_usa": "Analistas comerciais e financeiro",
+      "onde": "Vendas › Pedidos",
+      "arquivos": ["src/pedidos/export.ts", "src/pedidos/view.tsx", "src/shared/formatters.ts"],
+      "requisitos": [
+        {"id": "R1", "texto": "O botão Exportar CSV aparece na barra de ações da lista de pedidos.", "origem": "view.tsx"},
+        {"id": "R2", "texto": "A exportação considera apenas os pedidos que atendem aos filtros ativos.", "origem": "export.ts"},
+        {"id": "R3", "texto": "Usuário sem a permissão pedidos.exportar não vê o botão.", "origem": "view.tsx"},
+        {"id": "R4", "texto": "Exportação limitada a 10.000 linhas. A CONFIRMAR: limite definido pelo negócio?", "origem": "export.ts"}
+      ],
+      "fluxo": ["Abrir Pedidos", "Aplicar filtros", "Clicar Exportar", "Validar limite", "Baixar CSV"],
+      "fluxo_destaque": 3,
+      "fluxo_nota": "Mais de 10.000 linhas: aviso, sem download",
+      "pre_condicoes": ["Usuário A com a permissão pedidos.exportar; usuário B sem ela.", "Base com pelo menos 50 pedidos em status variados."],
+      "cenarios": [
+        {"id": "CT-01", "cenario": "Exportar sem filtros", "passos": "Abrir Pedidos › Exportar CSV", "resultado": "Arquivo com todos os pedidos", "tipo": "Positivo"},
+        {"id": "CT-02", "cenario": "Exportar com filtro", "passos": "Filtrar status Faturado › Exportar", "resultado": "Só pedidos faturados no arquivo", "tipo": "Positivo"},
+        {"id": "CT-03", "cenario": "Lista vazia", "passos": "Filtro sem resultados › Exportar", "resultado": "A CONFIRMAR: botão desabilitado ou CSV só com cabeçalho?", "tipo": "Borda"},
+        {"id": "CT-04", "cenario": "Sem permissão", "passos": "Logar como usuário B › abrir Pedidos", "resultado": "Botão Exportar CSV não aparece", "tipo": "Negativo"}
+      ],
+      "regressao": ["Relatório de faturamento (usa formatters.ts)", "Tela de detalhes do pedido"],
+      "riscos": ["Exportações grandes podem deixar a tela lenta."],
+      "a_confirmar": ["Limite de 10.000 linhas: regra de negócio ou provisório?", "Comportamento com lista vazia (CT-03)."],
+      "confianca": "Alta"
+    },
+    {
+      "titulo": "Ajustes técnicos",
+      "resumo": "Inclui testes automatizados da exportação. Sem mudança de comportamento para o usuário.",
+      "quem_usa": "Equipe de desenvolvimento",
+      "onde": "Testes automatizados",
+      "arquivos": ["src/pedidos/export.test.ts"],
+      "requisitos": [],
+      "fluxo": ["Rodar testes", "Conferir resultado"],
+      "fluxo_destaque": null,
+      "fluxo_nota": "",
+      "pre_condicoes": ["Ambiente de CI disponível."],
+      "cenarios": [
+        {"id": "CT-01", "cenario": "Suite de testes", "passos": "Rodar a suite de testes", "resultado": "Todos os testes passam", "tipo": "Positivo"}
+      ],
+      "regressao": [],
+      "riscos": [],
+      "a_confirmar": [],
+      "confianca": "Alta"
+    }
+  ]
+}

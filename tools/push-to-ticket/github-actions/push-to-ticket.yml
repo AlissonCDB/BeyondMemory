@@ -1,0 +1,71 @@
+# OPÇÃO API (para depois): copie este arquivo para .github/workflows/ quando a equipe decidir usar a API.
+# No teste local com Claude Code, NÃO copie: o pipeline roda pelo gancho do git no seu computador.
+name: Push-to-Ticket
+
+on:
+  push:
+    branches: [dev]              # manter igual a "branches" do .push-to-ticket.yml
+  workflow_dispatch:             # permite reprocessar manualmente um commit (RF-13)
+    inputs:
+      before:
+        description: "SHA anterior (vazio = pai do commit)"
+        required: false
+      after:
+        description: "SHA a processar"
+        required: true
+
+concurrency:
+  group: push-to-ticket-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gerar-guias-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0               # necessário para comparar com o commit anterior
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/push-to-ticket/requirements.txt
+
+      - name: Instalar dependências
+        run: |
+          pip install -r tools/push-to-ticket/requirements.txt
+          sudo apt-get install -y -qq fonts-dejavu-core fonts-liberation >/dev/null
+
+      - name: Gerar guias de QA
+        env:
+          PYTHONPATH: tools/push-to-ticket
+          PTT_BEFORE: ${{ github.event.inputs.before || github.event.before }}
+          PTT_AFTER: ${{ github.event.inputs.after || github.sha }}
+          PTT_BRANCH: ${{ github.ref_name }}
+          PTT_AI_PROVIDER: api         # no GitHub Actions usa a API (não há Claude Code logado lá)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Trava do Monday: só libera com a variável de repositório MONDAY_ENABLED=true
+          # E monday.enabled: true no .push-to-ticket.yml. Hoje está travado.
+          MONDAY_ENABLED: ${{ vars.MONDAY_ENABLED || 'false' }}
+          MONDAY_API_TOKEN: ${{ secrets.MONDAY_API_TOKEN }}
+          # E-mail com os PDFs (ativado por email.enabled no .push-to-ticket.yml)
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+        run: python -m push_to_ticket.main --config .push-to-ticket.yml
+
+      - name: Publicar guias de QA como artefato
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guias-qa-${{ github.sha }}
+          path: push-to-ticket-output/
+          retention-days: 30
+          if-no-files-found: ignore
