@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, FlatList, Text, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { View, FlatList, Text, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,12 +15,27 @@ import { MovieItem } from '../src/components/tmdb/MovieItem';
 
 import { Movie } from '../src/types/movie';
 import { Serie, UserProgress } from '../src/types/serie'; // Importamos UserProgress aqui
+import {
+  MEDIA_FILTERS,
+  MEDIA_SORTS,
+  MediaFilter,
+  MediaSort,
+  filterAndSortMedia,
+} from '../src/utils/mediaFilters';
 
 export default function HomeScreen() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [isAddModalVisible, setAddModalVisible] = useState(false);
   const [mediaItems, setMediaItems] = useState<(Movie | Serie)[]>([]);
+  const [activeFilter, setActiveFilter] = useState<MediaFilter>('all');
+  const [sortBy, setSortBy] = useState<MediaSort>('recent');
+  const [isCompactMode, setIsCompactMode] = useState(false);
+
+  const filteredAndSortedItems = useMemo(
+    () => filterAndSortMedia(mediaItems, activeFilter, sortBy),
+    [mediaItems, activeFilter, sortBy]
+  );
 
   const loadStoredMedia = useCallback(async () => {
     setLoading(true);
@@ -124,13 +139,99 @@ export default function HomeScreen() {
           <Text className="text-sm text-color3 font-medium">Sua estante de filmes, series e animes</Text>
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={() => setAddModalVisible(true)}
-          className="bg-color5 w-12 h-12 rounded-2xl items-center justify-center shadow-md"
+        <View className="flex-row items-center gap-2">
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setIsCompactMode(prev => !prev)}
+            accessibilityLabel={isCompactMode ? 'Expandir cards' : 'Minimizar cards'}
+            className={`w-12 h-12 rounded-2xl items-center justify-center shadow-sm border ${
+              isCompactMode
+                ? 'bg-color3 border-color3'
+                : 'bg-white border-slate-200'
+            }`}
+          >
+            <Ionicons
+              name={isCompactMode ? 'albums-outline' : 'list-outline'}
+              size={22}
+              color={isCompactMode ? '#ffffff' : '#36393b'}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setAddModalVisible(true)}
+            className="bg-color5 w-12 h-12 rounded-2xl items-center justify-center shadow-md"
+          >
+            <Ionicons name="add" size={28} color="#eee6ab" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Filtros de status/categoria e ordenação */}
+      <View className="mt-4">
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
         >
-          <Ionicons name="add" size={28} color="#eee6ab" />
-        </TouchableOpacity>
+          {MEDIA_FILTERS.map((filter) => {
+            const isSelected = activeFilter === filter.key;
+            return (
+              <TouchableOpacity
+                key={filter.key}
+                activeOpacity={0.8}
+                onPress={() => setActiveFilter(filter.key)}
+                className={`px-3.5 py-2 rounded-full border ${
+                  isSelected
+                    ? 'bg-color5 border-color5'
+                    : 'bg-white border-slate-200'
+                }`}
+              >
+                <Text
+                  className={`text-xs font-bold ${
+                    isSelected ? 'text-color1' : 'text-color4'
+                  }`}
+                >
+                  {filter.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20, gap: 8, paddingTop: 10 }}
+        >
+          <View className="flex-row items-center mr-1">
+            <Ionicons name="swap-vertical-outline" size={14} color="#696758" />
+            <Text className="text-xs font-bold text-color3 ml-1">Ordenar:</Text>
+          </View>
+          {MEDIA_SORTS.map((sortOption) => {
+            const isSelected = sortBy === sortOption.key;
+            return (
+              <TouchableOpacity
+                key={sortOption.key}
+                activeOpacity={0.8}
+                onPress={() => setSortBy(sortOption.key)}
+                className={`px-3 py-1.5 rounded-xl border ${
+                  isSelected
+                    ? 'bg-color3 border-color3'
+                    : 'bg-white/80 border-slate-200'
+                }`}
+              >
+                <Text
+                  className={`text-[11px] font-bold ${
+                    isSelected ? 'text-white' : 'text-color4'
+                  }`}
+                >
+                  {sortOption.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {loading ? (
@@ -139,7 +240,7 @@ export default function HomeScreen() {
         </View>
       ) : (
         <FlatList
-          data={mediaItems}
+          data={filteredAndSortedItems}
           keyExtractor={(item) => `${item.media_type}-${item.api_id}`}
           renderItem={({ item }) => (
             item.media_type === 'movie' ? (
@@ -147,6 +248,7 @@ export default function HomeScreen() {
                 movie={item as Movie}
                 onPress={handleOpenDetails}
                 onDelete={() => handleDeleteMedia(item)}
+                compact={isCompactMode}
               />
             ) : (
               <SerieItem
@@ -154,15 +256,24 @@ export default function HomeScreen() {
                 onPress={handleOpenDetails}
                 onDelete={() => handleDeleteMedia(item)}
                 onUpdateProgress={handleUpdateProgress} // Passando a prop nova
+                compact={isCompactMode}
               />
             )
           )}
           ListEmptyComponent={
-            <EmptyState
-              title="Nenhuma obra salva"
-              description="Adicione novos titulos para acompanhar seu progresso."
-              icon="videocam-outline"
-            />
+            mediaItems.length > 0 ? (
+              <EmptyState
+                title="Nenhum resultado encontrado"
+                description="Tente selecionar outro filtro para visualizar suas obras."
+                icon="filter-outline"
+              />
+            ) : (
+              <EmptyState
+                title="Nenhuma obra salva"
+                description="Adicione novos titulos para acompanhar seu progresso."
+                icon="videocam-outline"
+              />
+            )
           }
           contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120, paddingTop: 20 }}
           showsVerticalScrollIndicator={false}

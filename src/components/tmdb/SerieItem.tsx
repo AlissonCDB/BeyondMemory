@@ -8,9 +8,24 @@ interface SerieItemProps {
   onPress?: (serie: Serie) => void;
   onDelete?: (api_id: number) => void;
   onUpdateProgress?: (api_id: number, newProgress: UserProgress) => void; 
+  compact?: boolean;
 }
 
-export function SerieItem({ serie, onPress, onDelete, onUpdateProgress }: SerieItemProps) {
+export function SerieItem({ serie, onPress, onDelete, onUpdateProgress, compact = false }: SerieItemProps) {
+  if (compact) {
+    return (
+      <Pressable
+        onPress={() => onPress && onPress(serie)}
+        className="bg-white rounded-2xl mb-2.5 px-4 py-3.5 shadow-sm border border-slate-200 flex-row items-center justify-between active:opacity-90"
+      >
+        <Text className="text-base font-bold text-slate-800 flex-1 pr-3" numberOfLines={1}>
+          {serie.name}
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+      </Pressable>
+    );
+  }
+
   const progress = serie.current_progress || { season: 1, episode: 0 };
 
   const posterUrl = serie.image

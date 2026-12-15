@@ -8,9 +8,24 @@ interface MovieItemProps {
   movie: Movie;
   onPress?: (movie: Movie) => void;
   onDelete?: (id: number) => void;
+  compact?: boolean;
 }
 
-export function MovieItem({ movie, onPress, onDelete }: MovieItemProps) {
+export function MovieItem({ movie, onPress, onDelete, compact = false }: MovieItemProps) {
+  if (compact) {
+    return (
+      <Pressable
+        onPress={() => onPress && onPress(movie)}
+        className="bg-white rounded-2xl mb-2.5 px-4 py-3.5 shadow-sm border border-slate-200 flex-row items-center justify-between active:opacity-90"
+      >
+        <Text className="text-base font-bold text-slate-800 flex-1 pr-3" numberOfLines={1}>
+          {movie.title}
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+      </Pressable>
+    );
+  }
+
   const posterUrl = tmdbService.getImageUrl(movie.image);
 
   // Formatar o ano de lançamento
