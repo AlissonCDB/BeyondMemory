@@ -11,6 +11,7 @@ Regras:
 - Cenários de teste devem cobrir caminho feliz (Positivo), erros e permissões (Negativo) e limites (Borda). Entre 3 e 10 cenários por funcionalidade. Os passos usam "›" para separar ações.
 - `fluxo` tem de 2 a 6 passos curtos (até 3 palavras cada) na ordem em que o usuário ou o sistema executa. `fluxo_destaque` é o índice (a partir de 0) do passo com regra de decisão importante, ou null.
 - `regressao` lista telas ou processos que usam código compartilhado alterado e devem ser retestados.
+- `tipo` classifica a funcionalidade: "New Feature" (algo novo para o usuário), "Improvement" (melhoria em algo que já existia), "Fix" (correção de erro) ou "Ajuste técnico" (refatoração, testes, configuração, dependências; sempre este para a funcionalidade "Ajustes técnicos").
 - `confianca`: "Alta" se o diff foi visto inteiro e o comportamento é claro; "Média" se parte foi deduzida; "Baixa" se o diff estava cortado ou ambíguo.
 - Para "Ajustes técnicos", os cenários podem se limitar a verificar que nada quebrou.
 - Nunca reproduza segredos, tokens ou senhas, mesmo mascarados.
@@ -21,6 +22,7 @@ Responda **somente** com um objeto JSON válido, sem texto antes ou depois, sem 
   "funcionalidades": [
     {
       "titulo": "string curta",
+      "tipo": "New Feature|Improvement|Fix|Ajuste técnico",
       "resumo": "2 a 4 frases",
       "quem_usa": "perfil de usuário ou 'A CONFIRMAR'",
       "onde": "tela, menu ou processo",

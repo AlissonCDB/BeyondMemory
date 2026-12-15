@@ -59,6 +59,11 @@ ai:
   timeout_s: 600
   model: "claude-sonnet-5-5"    # usado só no modo "api"
   max_tokens: 8000              # usado só no modo "api"
+  # Só no modo "api": preço em USD por milhão de tokens, para calcular o custo (vazio = não calcula).
+  # No modo "claude-code" o custo equivalente vem do próprio Claude Code.
+  precos_usd_por_milhao:
+    entrada: null
+    saida: null
   retries: 3
 
 # Pasta onde ficam o PDF de cada funcionalidade e o pacote para o Monday
@@ -73,17 +78,23 @@ email:
   subject_prefix: "[Push-to-Ticket]"
 
 monday:
-  # TRAVADO: nenhum item é criado no Monday enquanto isto for false.
-  # Além disso, o workflow precisa da variável MONDAY_ENABLED=true.
-  enabled: false
-  board_id: ""        # definir quando o local de teste for escolhido
-  group_id: ""        # opcional
-  status_inicial: "Rascunho IA"
-  # IDs das colunas no board (preencher quando o board existir)
+  # Quadro de teste: "Teste Git Actions" (DEV + QA › QA)
+  # Além de enabled: true, o envio exige no Windows as variáveis MONDAY_ENABLED=true e MONDAY_API_TOKEN.
+  enabled: true
+  board_id: "18444240514"
+  group_id: "group_mma2xp9m"          # grupo "Entradas do pipeline"
+  status_inicial: "Aguardando homologação"
+  # IDs das colunas do quadro (lidos do Monday em 15/12/2026)
   columns:
-    status: ""
-    commit_sha: ""
-    autor: ""
-    branch: ""
-    arquivos: ""
-    link_commit: ""
+    status: "status"
+    tipo: "color_mma2maqa"
+    confianca: "color_mma2mdwd"
+    commit_sha: "text_mma2fa9c"
+    autor: "text_mma23s1f"
+    branch: "text_mma26q2w"
+    link_commit: "link_mma2fgjr"
+    arquivos: "long_text_mma2g5mw"
+    guia_pdf: "file_mma2sthx"
+    data_push: "date_mma2vqdz"
+    tokens: "numeric_mma22h7y"
+    custo_usd: "numeric_mma2abc"

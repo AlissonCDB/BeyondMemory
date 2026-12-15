@@ -2,7 +2,7 @@
 
 A cada push na branch `dev`, o pipeline lê os arquivos alterados, usa o Claude para separar as mudanças por funcionalidade e gera um **guia de QA em PDF** para cada uma.
 
-**Modo atual: teste local, sem custo.** A análise é feita pelo **Claude Code** no seu computador, com o login da sua assinatura do Claude. Não usa chave de API, não envia e-mail e não cria nada no Monday.
+**Modo atual: teste local, sem custo de API.** A análise é feita pelo **Claude Code** no seu computador, com o login da sua assinatura do Claude. Cada funcionalidade vira um item no quadro **"Teste Git Actions"** do Monday, com o PDF anexado, assim que as variáveis do Monday forem configuradas no seu Windows (seção "Ativar o Monday"). Cada push também registra o consumo de tokens.
 
 ---
 
@@ -69,6 +69,32 @@ Se nada aparecer, veja `push-to-ticket-output/ultima-execucao.log`.
 - Algum arquivo sensível ou irrelevante entrou na análise?
 
 ---
+
+## Ativar o Monday (quadro "Teste Git Actions")
+
+O `.push-to-ticket.yml` já aponta para o quadro, o grupo "Entradas do pipeline" e as colunas. Falta liberar no seu Windows:
+
+1. No Monday: avatar › **Developers** › **My access tokens** › copie o token.
+2. No PowerShell:
+   ```powershell
+   setx MONDAY_API_TOKEN "cole-o-token-aqui"
+   setx MONDAY_ENABLED "true"
+   ```
+3. Feche e abra o Antigravity (o gancho só enxerga as variáveis novas depois disso).
+
+O token fica só no seu Windows, nunca no repositório. Para travar de novo: `setx MONDAY_ENABLED "false"` e reinicie o Antigravity.
+
+Cada funcionalidade vira um item com: nome, Status "Aguardando homologação", Tipo e Confiança da IA (preenchidos pela IA), Commit, Autor, Branch, Link do commit, Arquivos alterados, Data do push, Tokens usados, Custo equivalente em USD e o PDF na coluna **Guia de QA**. Rodar o mesmo push de novo não duplica itens.
+
+## Consumo de tokens
+
+A cada push o pipeline registra quanto a IA consumiu:
+
+- `push-to-ticket-output/custos.csv`: uma linha por push (abre direto no Excel), com tokens de entrada, saída, cache, total, **custo equivalente na API em USD**, duração e resultado;
+- `execucao.json` e `resumo.md` de cada execução;
+- colunas "Tokens usados" e "Custo equivalente API em USD" no Monday, rateadas entre as funcionalidades do push pelo tamanho do diff.
+
+No modo Claude Code (assinatura) esse custo **não é cobrado**: é o valor que o próprio Claude Code calcula para a mesma análise pela API, útil para a equipe decidir se a API compensa.
 
 ## Detalhes
 

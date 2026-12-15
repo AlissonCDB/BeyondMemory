@@ -2,6 +2,7 @@
   "funcionalidades": [
     {
       "titulo": "Exportação de pedidos em CSV",
+      "tipo": "New Feature",
       "resumo": "Adiciona o botão Exportar CSV na tela de Pedidos. O usuário aplica filtros e baixa um arquivo CSV com os pedidos exibidos, respeitando filtros e permissões.",
       "quem_usa": "Analistas comerciais e financeiro",
       "onde": "Vendas › Pedidos",
@@ -29,6 +30,7 @@
     },
     {
       "titulo": "Ajustes técnicos",
+      "tipo": "Ajuste técnico",
       "resumo": "Inclui testes automatizados da exportação. Sem mudança de comportamento para o usuário.",
       "quem_usa": "Equipe de desenvolvimento",
       "onde": "Testes automatizados",

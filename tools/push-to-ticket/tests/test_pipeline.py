@@ -174,7 +174,11 @@ with open(log, "w", encoding="utf-8") as fh:
                "cwd": os.getcwd(), "prompt_has_instructions": "### INSTRUÇÕES" in prompt,
                "prompt_has_diff": "src/pedidos/export.ts" in prompt}, fh)
 answer = open(os.environ["FAKE_CLAUDE_ANSWER"], encoding="utf-8").read()
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": answer}))
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": answer,
+                  "total_cost_usd": 0.0421, "duration_ms": 31500,
+                  "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 5000,
+                            "cache_read_input_tokens": 3000, "output_tokens": 2800},
+                  "modelUsage": {"claude-sonnet-5-5": {"costUSD": 0.0421}}}))
 """
 
 
@@ -244,9 +248,89 @@ def test_claude_code_sem_login_para_na_hora(repo, fake_claude, tmp_path, monkeyp
     ans = tmp_path / "erro.txt"; ans.write_text("Not logged in · Please run /login")
     exe = Path(__import__("shutil").which("claude"))
     exe.write_text(exe.read_text().replace(
-        'print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": answer}))',
-        'print(json.dumps({"type": "result", "is_error": True, "api_error": "no_credential", "result": answer}))'))
+        '"is_error": False, "result": answer,',
+        '"is_error": True, "api_error": "no_credential", "result": answer,'))
     monkeypatch.setenv("FAKE_CLAUDE_ANSWER", str(ans))
     monkeypatch.chdir(r)
     assert main.main(["--before", base, "--after", "HEAD", "--branch", "dev"]) == 1
     assert "não está logado" in (r / "push-to-ticket-output" / "resumo.md").read_text()
+
+
+def test_consumo_registrado_no_csv(repo, fake_claude, monkeypatch):
+    r, base = repo
+    monkeypatch.chdir(r)
+    assert main.main(["--before", base, "--after", "HEAD", "--branch", "dev"]) == 0
+    out = r / "push-to-ticket-output"
+    lines = (out / "custos.csv").read_text(encoding="utf-8-sig").strip().splitlines()
+    header, row = lines[0].split(";"), lines[1].split(";")
+    rec = dict(zip(header, row))
+    assert rec["tokens_total"] == "12000" and rec["custo_usd_equivalente_api"] == "0,0421"
+    assert rec["provedor"] == "claude-code" and rec["resultado"] == "ok"
+    log = json.loads((out / "execucao.json").read_text())
+    assert log["consumo_ia"]["tokens_saida"] == 2800
+    resumo = (out / "resumo.md").read_text()
+    assert "12.000 tokens" in resumo and "US$ 0,0421" in resumo
+    # segundo push acumula no mesmo CSV
+    (r / "src/pedidos/view.tsx").write_text("export const Botao = () => <button>Exportar</button>;\n")
+    git(r, "commit", "-qam", "fix: rótulo do botão")
+    assert main.main(["--before", "HEAD~1", "--after", "HEAD", "--branch", "dev"]) in (0, 1)
+    assert len((out / "custos.csv").read_text(encoding="utf-8-sig").strip().splitlines()) == 3
+
+
+class FakeMonday:
+    """Simula a API do Monday e guarda tudo o que o pipeline mandou."""
+    def __init__(self):
+        self.calls, self.items, self.uploads = [], {}, []
+
+    def post(self, url, json=None, data=None, files=None, headers=None, timeout=None):
+        import json as _j
+        assert headers and headers.get("Authorization") == "tok-teste"
+        self.calls.append((url, json, data))
+        if url.endswith("/file"):
+            self.uploads.append((data["query"], files["pdf"][0]))
+            return FakeResp({"data": {"add_file_to_column": {"id": "f1"}}})
+        q, v = json["query"], json["variables"]
+        if "items_page_by_column_values" in q:
+            found = [{"id": i, "name": it["name"]} for i, it in self.items.items()
+                     if it["vals"].get(v["col"]) == v["val"]]
+            return FakeResp({"data": {"items_page_by_column_values": {"items": found}}})
+        if "create_item" in q:
+            iid = str(1000 + len(self.items))
+            self.items[iid] = {"name": v["name"], "vals": _j.loads(v["vals"]), "group": v["group"], "board": v["board"]}
+            return FakeResp({"data": {"create_item": {"id": iid}}})
+        if "create_update" in q:
+            return FakeResp({"data": {"create_update": {"id": "u" + v["item"]}}})
+        raise AssertionError("consulta inesperada: " + q[:80])
+
+
+class FakeResp:
+    def __init__(self, body): self.body = body
+    def raise_for_status(self): pass
+    def json(self): return self.body
+
+
+def test_monday_liberado_cria_itens_sem_duplicar(repo, monkeypatch):
+    import requests
+    r, base = repo
+    fake = FakeMonday()
+    monkeypatch.setattr(requests, "post", fake.post)
+    monkeypatch.setenv("MONDAY_ENABLED", "true")
+    monkeypatch.setenv("MONDAY_API_TOKEN", "tok-teste")
+    git(r, "remote", "add", "origin", "git@github.com:alisson/BeyondMemory.git")
+    assert run(r, base, monkeypatch) == 0
+    assert len(fake.items) == 2
+    item = next(it for it in fake.items.values() if it["name"] == "Exportação de pedidos em CSV")
+    v = item["vals"]
+    assert item["board"] == "18444240514" and item["group"] == "group_mma2xp9m"
+    assert v["status"] == {"label": "Aguardando homologação"}
+    assert v["color_mma2maqa"] == {"label": "New Feature"}
+    assert v["color_mma2mdwd"] == {"label": "Alta"}
+    assert len(v["text_mma2fa9c"]) == 40                                   # SHA completo
+    assert v["link_mma2fgjr"]["url"].startswith("https://github.com/alisson/BeyondMemory/commit/")
+    assert "src/pedidos/export.ts" in v["long_text_mma2g5mw"]["text"]
+    assert set(v["date_mma2vqdz"]) == {"date", "time"}
+    assert all("add_file_to_column" in q and "file_mma2sthx" in q for q, _ in fake.uploads)
+    assert sorted(n for _, n in fake.uploads) == ["01-exportacao-de-pedidos-em-csv.pdf", "02-ajustes-tecnicos.pdf"]
+    # rodar de novo o mesmo push não duplica
+    assert run(r, base, monkeypatch) == 0
+    assert len(fake.items) == 2

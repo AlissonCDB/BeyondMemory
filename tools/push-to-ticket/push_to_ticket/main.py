@@ -28,6 +28,40 @@ def git_out(*args: str, cwd: str | None = None) -> str:
         return ""
 
 
+def github_url_from_remote(cwd: str | None = None) -> str:
+    """https://github.com/dono/repo a partir do remote origin (https ou ssh). Vazio se não for GitHub."""
+    url = git_out("remote", "get-url", "origin", cwd=cwd)
+    m = re.match(r"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return f"https://github.com/{m.group(1)}" if m else ""
+
+
+CSV_COLS = ["data_hora", "commit", "branch", "provedor", "modelo", "arquivos", "funcionalidades", "chamadas_ia",
+            "tokens_entrada", "tokens_cache_criacao", "tokens_cache_leitura", "tokens_saida", "tokens_total",
+            "custo_usd_equivalente_api", "duracao_ia_s", "duracao_total_s", "resultado"]
+
+
+def append_costs(out: Path, row: dict) -> None:
+    """Acumula uma linha por push em custos.csv (separador ';' e vírgula decimal, para abrir direto no Excel)."""
+    path = out / "custos.csv"
+    def fmt(v):
+        if v is None:
+            return ""
+        return str(v).replace(".", ",") if isinstance(v, float) else str(v)
+    new = not path.exists()
+    with path.open("a", encoding="utf-8-sig" if new else "utf-8", newline="") as fh:
+        if new:
+            fh.write(";".join(CSV_COLS) + "\n")
+        fh.write(";".join(fmt(row.get(c)) for c in CSV_COLS) + "\n")
+
+
+def usage_text(u: dict) -> str:
+    n = lambda x: f"{int(x):,}".replace(",", ".")
+    cost = f"US$ {u['custo_usd']:.4f}".replace(".", ",") if u.get("custo_usd") is not None else "custo não informado"
+    return (f"Consumo da IA: {n(u['tokens_total'])} tokens (entrada {n(u['tokens_entrada'])}, saída {n(u['tokens_saida'])}, "
+            f"cache {n(u['tokens_cache_criacao'] + u['tokens_cache_leitura'])}) · {cost} equivalente na API · "
+            f"{u['chamadas']} chamada(s) · {str(u['duracao_ia_s']).replace('.', ',')} s")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Push-to-Ticket: gera guias de QA a partir de um push.")
     ap.add_argument("--before", default=os.environ.get("PTT_BEFORE", ""), help="SHA anterior ao push")
@@ -83,16 +117,34 @@ def main(argv: list[str] | None = None) -> int:
         "author": git_out("log", "-1", "--format=%an", head, cwd=cwd),
         "messages": git_out("log", "--format=- %s", rng, cwd=cwd),
         "generated_at": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "commit_url": f"https://github.com/{args.repo}/commit/{head}" if args.repo else "",
+        "commit_url": "",
         "partial": pd.partial,
     }
 
+    repo_url = f"https://github.com/{args.repo}" if args.repo else github_url_from_remote(cwd)
+    if repo_url:
+        meta["commit_url"] = f"{repo_url}/commit/{head}"
+
+    def record_costs(u: dict, n_funcs: int, result: str) -> None:
+        log["consumo_ia"] = u
+        if u.get("provedor") == "simulado":
+            return
+        append_costs(out, {"data_hora": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "commit": head[:12],
+                           "branch": branch, "provedor": u["provedor"], "modelo": u.get("modelo", ""),
+                           "arquivos": len(pd.files), "funcionalidades": n_funcs, "chamadas_ia": u["chamadas"],
+                           **{k: u[k] for k in ai.USAGE_KEYS}, "tokens_total": u["tokens_total"],
+                           "custo_usd_equivalente_api": u.get("custo_usd"), "duracao_ia_s": u["duracao_ia_s"],
+                           "duracao_total_s": round(time.time() - t0, 1), "resultado": result})
+
     # RF-05/06/07
     try:
-        analysis = ai.analyze(pd, meta, cfg)
+        analysis, usage = ai.analyze(pd, meta, cfg)
     except ai.AnalysisError as e:
         log["erros"].append(str(e))
+        if getattr(e, "usage", None):
+            record_costs(e.usage, 0, "falha")
         return finish(1, f"Falha na análise da IA:\n\n```\n{e}\n```")
+    record_costs(usage, len(analysis["funcionalidades"]), "ok")
     # Cada push ganha sua própria pasta, para não sobrescrever execuções anteriores
     run_dir = out / f"{datetime.now().strftime('%Y%m%d-%H%M%S')}-{head[:7]}"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -105,30 +157,40 @@ def main(argv: list[str] | None = None) -> int:
 
     by_path = {f.path: f for f in pd.files}
     payloads = []
+    # Uma chamada analisa o push inteiro: o consumo é rateado entre as funcionalidades pelo tamanho do diff
+    weights = [sum(len(by_path[p].diff) + 1 for p in f["arquivos"] if p in by_path) for f in analysis["funcionalidades"]]
+    wsum = sum(weights) or 1
     lines = [f"## Push-to-Ticket · commit `{head[:7]}` em `{branch}`", "", f"Pasta: `{run_dir}`", ""]
     for i, func in enumerate(analysis["funcionalidades"], 1):
         finfo = [{"path": p, "status": by_path[p].status, "added": by_path[p].added, "removed": by_path[p].removed}
                  for p in func["arquivos"] if p in by_path]
         pdf_path = str(run_dir / f"{i:02d}-{slug(func['titulo'])}.pdf")
         qa_pdf.render(func, finfo, meta, pdf_path)
-        payload = monday.build_item_payload(func, meta, cfg, func["arquivos"])
+        share = weights[i - 1] / wsum
+        func_usage = {"tokens_total": round(usage["tokens_total"] * share),
+                      "custo_usd": round(usage["custo_usd"] * share, 6) if usage.get("custo_usd") is not None else None}
+        payload = monday.build_item_payload(func, meta, cfg, func["arquivos"], func_usage)
         payload["anexo"] = Path(pdf_path).name
-        item = {"titulo": func["titulo"], "pdf": Path(pdf_path).name, "confianca": func["confianca"]}
+        item = {"titulo": func["titulo"], "tipo": func.get("tipo"), "pdf": Path(pdf_path).name,
+                "confianca": func["confianca"], "consumo_rateado": func_usage}
         if client:
             try:
-                item["monday_item_id"] = client.create(payload, pdf_path)
+                item["monday_item_id"], created = client.create(payload, pdf_path)
+                if not created:
+                    item["monday"] = "já existia para este commit; não duplicado"
             except Exception as e:  # RF-13: registra e segue com as demais
                 item["erro"] = str(e); log["erros"].append(f"{func['titulo']}: {e}")
         payloads.append(payload)
         log["itens"].append(item)
-        lines.append(f"- **{func['titulo']}** · {len(func['cenarios'])} cenários · "
+        lines.append(f"- **{func['titulo']}** ({func.get('tipo', '-')}) · {len(func['cenarios'])} cenários · "
                      f"{len(func['a_confirmar'])} a confirmar · confiança {func['confianca']} · `{item['pdf']}`")
 
     (run_dir / "monday_payload.json").write_text(json.dumps(
         {"modo": "envio real" if unlocked else "TESTE: nada foi enviado ao Monday",
-         "motivos_trava": monday.lock_reasons(cfg), "itens": payloads}, ensure_ascii=False, indent=2), encoding="utf-8")
+         "motivos_trava": monday.lock_reasons(cfg), "consumo_ia": usage, "itens": payloads}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    lines += ["", ("Itens enviados ao Monday." if unlocked else
+    n_ok = sum(1 for it in log["itens"] if "monday_item_id" in it)
+    lines += ["", usage_text(usage), "", (f"Monday: {n_ok} de {len(log['itens'])} itens no quadro." if unlocked else
                    "**Monday travado:** nenhum ticket criado. O que seria enviado está em `monday_payload.json`.")]
     if pd.sensitive_skipped:
         lines.append(f"Arquivos sensíveis excluídos da análise: {len(pd.sensitive_skipped)}.")
